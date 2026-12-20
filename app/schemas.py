@@ -36,3 +36,18 @@ class UserOut(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    filename: str
+    created_at: datetime
+
+
+class DocumentList(BaseModel):
+    items: list[DocumentOut]
+    total: int
+    page: int
+    page_size: int
