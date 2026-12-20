@@ -60,3 +60,20 @@ class SummaryOut(BaseModel):
     document_id: int
     content: str
     created_at: datetime
+
+
+class AskRequest(BaseModel):
+    # Spaces at both ends are removed first, so "   " counts as empty.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=1000)
+
+
+class QuestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    document_id: int
+    question: str
+    answer: str
+    created_at: datetime

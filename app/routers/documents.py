@@ -4,9 +4,15 @@ from sqlalchemy.orm import Session, defer
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Document, Summary, User
-from app.schemas import DocumentList, DocumentOut, SummaryOut
-from app.services.llm_service import LLMError, LLMService, MissingAPIKeyError
+from app.models import Document, Question, Summary, User
+from app.schemas import AskRequest, DocumentList, DocumentOut, QuestionOut, SummaryOut
+from app.services.chunk_service import ChunkService
+from app.services.llm_service import (
+    NOT_FOUND_ANSWER,
+    LLMError,
+    LLMService,
+    MissingAPIKeyError,
+)
 from app.services.pdf_service import PDFError, PDFService
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB in bytes
@@ -98,3 +104,30 @@ def summarize_document(
     db.add(summary)
     db.commit()
     return summary
+
+
+@router.post(
+    "/{document_id}/ask",
+    response_model=QuestionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def ask_document(
+    data: AskRequest,
+    document: Document = Depends(get_own_document),
+    db: Session = Depends(get_db),
+    chunk_service: ChunkService = Depends(ChunkService),
+    llm_service: LLMService = Depends(LLMService),
+):
+    chunks = chunk_service.find_relevant_chunks(document.text, data.question)
+    if chunks:
+        try:
+            answer = llm_service.answer(data.question, chunks)
+        except LLMError as error:
+            raise llm_http_error(error)
+    else:
+        answer = NOT_FOUND_ANSWER  # nothing matched, so there is nothing to send
+
+    question = Question(document_id=document.id, question=data.question, answer=answer)
+    db.add(question)
+    db.commit()
+    return question
