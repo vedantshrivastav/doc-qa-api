@@ -4,13 +4,35 @@ from sqlalchemy.orm import Session, defer
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Document, User
-from app.schemas import DocumentList, DocumentOut
+from app.models import Document, Summary, User
+from app.schemas import DocumentList, DocumentOut, SummaryOut
+from app.services.llm_service import LLMError, LLMService, MissingAPIKeyError
 from app.services.pdf_service import PDFError, PDFService
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB in bytes
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+def get_own_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Document:
+    """Load a document only if it belongs to the logged-in user."""
+    document = db.scalar(
+        select(Document).where(Document.id == document_id, Document.user_id == user.id)
+    )
+    if document is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found")
+    return document
+
+
+def llm_http_error(error: LLMError) -> HTTPException:
+    """Choose the HTTP status for a problem with the LLM."""
+    if isinstance(error, MissingAPIKeyError):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error))
+    return HTTPException(status.HTTP_502_BAD_GATEWAY, str(error))
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
@@ -55,3 +77,24 @@ def list_documents(
         .limit(page_size)
     ).all()
     return {"items": documents, "total": total, "page": page, "page_size": page_size}
+
+
+@router.post(
+    "/{document_id}/summarize",
+    response_model=SummaryOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def summarize_document(
+    document: Document = Depends(get_own_document),
+    db: Session = Depends(get_db),
+    llm_service: LLMService = Depends(LLMService),
+):
+    try:
+        content = llm_service.summarize(document.text)
+    except LLMError as error:
+        raise llm_http_error(error)
+
+    summary = Summary(document_id=document.id, content=content)
+    db.add(summary)
+    db.commit()
+    return summary

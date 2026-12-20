@@ -51,3 +51,12 @@ class DocumentList(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class SummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    document_id: int
+    content: str
+    created_at: datetime
