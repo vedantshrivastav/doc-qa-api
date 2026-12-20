@@ -77,3 +77,20 @@ class QuestionOut(BaseModel):
     question: str
     answer: str
     created_at: datetime
+
+
+class HistoryOut(BaseModel):
+    summaries: list[SummaryOut]
+    questions: list[QuestionOut]
+
+
+class DocumentQuestionCount(BaseModel):
+    document_id: int
+    filename: str
+    question_count: int
+
+
+class StatsOut(BaseModel):
+    document_count: int
+    last_activity: datetime | None  # None if the user has not done anything yet
+    questions_per_document: list[DocumentQuestionCount]
