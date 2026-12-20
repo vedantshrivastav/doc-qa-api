@@ -1,0 +1,9 @@
+# Secrets
+.env
+
+# Database files
+*.db
+
+# Python
+.venv/
+__pycache__/
